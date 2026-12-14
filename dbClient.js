@@ -135,3 +135,29 @@ export const saveCaseToDb = async (caseObj) => {
     return normalized;
   }
 };
+
+// ─── Eliminar Caso ──────────────────────────────────────────────────────────
+export const deleteCaseFromDb = async (id) => {
+  if (pool) {
+    try {
+      await pool.query('DELETE FROM casos_epidemiologicos WHERE id::text = $1', [id]);
+    } catch (err) {
+      console.error('[Supabase DB] Error eliminando caso en Postgres:', err.message);
+    }
+  }
+
+  try {
+    let current = [];
+    if (fs.existsSync(DB_PATH)) {
+      current = JSON.parse(fs.readFileSync(DB_PATH, 'utf8'));
+    } else if (fs.existsSync(SEED_PATH)) {
+      current = JSON.parse(fs.readFileSync(SEED_PATH, 'utf8'));
+    }
+    const updated = current.filter(c => c.id !== id);
+    fs.writeFileSync(DB_PATH, JSON.stringify(updated, null, 2), 'utf8');
+    return updated.length !== current.length;
+  } catch (err) {
+    console.error('[DB Local] Error eliminando en db.json:', err.message);
+    return false;
+  }
+};

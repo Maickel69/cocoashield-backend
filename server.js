@@ -8,7 +8,7 @@ import { exec } from 'child_process';
 import https from 'https';
 import http from 'http';
 import { createRequire } from 'module';
-import { getCasesFromDb, saveCaseToDb } from './dbClient.js';
+import { getCasesFromDb, saveCaseToDb, deleteCaseFromDb } from './dbClient.js';
 const require = createRequire(import.meta.url);
 let mkcert = null;
 try {
@@ -567,6 +567,27 @@ app.post('/api/cases/prescription', (req, res) => {
   } else {
     res.status(500).json({ error: 'Failed to save prescription' });
   }
+});
+
+// API Endpoint: Delete a case by ID
+app.delete('/api/cases/:id', async (req, res) => {
+  const { id } = req.params;
+  if (!id) {
+    return res.status(400).json({ error: 'Missing case id' });
+  }
+
+  const cases = readDb();
+  const filtered = cases.filter(c => c.id !== id);
+  const existed = filtered.length !== cases.length;
+
+  if (existed) {
+    writeDb(filtered);
+  }
+  await deleteCaseFromDb(id);
+  broadcastUpdate({ type: 'DELETE_CASE', id });
+  console.log(`[API] Deleted case: ${id} (existed=${existed})`);
+
+  return res.json({ success: true, deleted: existed, id });
 });
 
 // API Endpoint: Reset database to initial values
