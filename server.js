@@ -264,9 +264,12 @@ Analiza con rigor científico la fotografía y clasifica el estado en UNA de las
 4. 'Sano':
    - Mazorcas, ramas y follaje vigoroso y limpio, de coloración verde o amarilla uniforme (o rojizo/morado natural según la variedad y maduración fisiológica), sin manchas necróticas ni pudriciones activas. Mazorcas sanas dentro de fundas plásticas sin lesiones oscuras se clasifican como Sano.
 
+5. 'No es cacao':
+   - Si la imagen NO muestra frutos, hojas, ramas ni árboles de cacao (por ejemplo: laptops, celulares, escritorios, paredes, personas, vehículos u objetos cotidianos), clasifícala OBLIGATORIAMENTE como 'No es cacao'. Nunca fuerces 'Sano' sobre objetos que no son plantas de cacao.
+
 Responde ÚNICAMENTE un objeto JSON válido con esta estructura exacta:
 {
-  "diagnosis": "Mazorca Negra" | "Monilia" | "Escoba de Bruja" | "Sano",
+  "diagnosis": "Mazorca Negra" | "Monilia" | "Escoba de Bruja" | "Sano" | "No es cacao",
   "confidence": 96.0,
   "description": "Explicación agronómica detallada y signos visuales observados en la imagen",
   "treatment": "Protocolo de manejo cultural o fitosanitario inmediato recomendado"
@@ -309,7 +312,8 @@ async function diagnoseWithDirectGemini(base64Image, mimeExt, customKey) {
 
       let diagnosis = 'Sano';
       const diagStr = (parsed.diagnosis || '').toLowerCase();
-      if (diagStr.includes('monilia')) diagnosis = 'Monilia';
+      if (diagStr.includes('no es cacao') || diagStr.includes('fuera')) diagnosis = 'No es cacao';
+      else if (diagStr.includes('monilia')) diagnosis = 'Monilia';
       else if (diagStr.includes('escoba')) diagnosis = 'Escoba de Bruja';
       else if (diagStr.includes('negra') || diagStr.includes('phyto')) diagnosis = 'Mazorca Negra';
       else if (diagStr.includes('sano')) diagnosis = 'Sano';
@@ -319,8 +323,8 @@ async function diagnoseWithDirectGemini(base64Image, mimeExt, customKey) {
         diagnosis: diagnosis,
         confidence: Number(parsed.confidence) || 95,
         details: {
-          scientific_name: diagnosis === 'Monilia' ? 'Moniliophthora roreri' : (diagnosis === 'Escoba de Bruja' ? 'Moniliophthora perniciosa' : (diagnosis === 'Mazorca Negra' ? 'Phytophthora spp.' : 'Theobroma cacao')),
-          severity: diagnosis === 'Sano' ? 'Ninguna' : (diagnosis === 'Monilia' ? 'Crítica' : 'Alta'),
+          scientific_name: diagnosis === 'Monilia' ? 'Moniliophthora roreri' : (diagnosis === 'Escoba de Bruja' ? 'Moniliophthora perniciosa' : (diagnosis === 'Mazorca Negra' ? 'Phytophthora spp.' : (diagnosis === 'No es cacao' ? 'Imagen fuera de dominio botánico' : 'Theobroma cacao'))),
+          severity: diagnosis === 'Sano' ? 'Ninguna' : (diagnosis === 'No es cacao' ? 'No aplica' : (diagnosis === 'Monilia' ? 'Crítica' : 'Alta')),
           description: parsed.description || '',
           treatment: parsed.treatment || ''
         },
@@ -417,6 +421,21 @@ app.post('/api/predict', (req, res) => {
     if (fs.existsSync(tempFilePath)) fs.unlinkSync(tempFilePath);
 
     // Registrar caso en la base de datos
+    if (result.diagnosis === 'No es cacao') {
+      console.log(`[API] Imagen rechazada (No es cacao) — no se registra en BD.`);
+      return res.status(200).json({
+        success: true,
+        rejected: true,
+        caseData: {
+          diagnosis: 'No es cacao',
+          confidence: result.confidence,
+          severity: 'No aplica'
+        },
+        details: result.details,
+        model: result.model
+      });
+    }
+
     const cases = readDb();
     
     let maxNum = 0;
